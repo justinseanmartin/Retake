@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://justinseanmartin.github.io/Retake/schemas/0.0.4/scene.schema.json",
+  "$id": "https://justinseanmartin.github.io/Retake/schemas/0.0.5/scene.schema.json",
   "title": "A scene",
   "description": "A scene: a set, and the steps played on it, on each of its device types. Anything at the top or in a step can be given again under a device type, and applies only on that type.",
   "type": "object",
