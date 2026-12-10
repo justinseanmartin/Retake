@@ -4,7 +4,7 @@
 
 A scene: a set, and the steps played on it, on each of its device types. Anything at the top or in a step can be given again under a device type, and applies only on that type.
 
-Its schema is published at <https://justinseanmartin.github.io/Retake/schemas/0.0.5/scene.schema.json>, and `retake schema scene` prints it.
+Its schema is published at <https://justinseanmartin.github.io/Retake/schemas/0.0.6/scene.schema.json>, and `retake schema scene` prints it.
 
 Every object in an edit, at the top and in each of the definitions below, can be given again under `iphone` or
 `ipad`, with any of its fields, and applies only to that device type's video. An object in an override is laid over
