@@ -268,10 +268,10 @@ extension EditFile {
             .init("sounds", .array("Sound effects, played at normal speed however fast the clip plays.", of: .ref("sound"))),
             .init("spotlight", .ref("spotlight")),
             .init("blurs", .array("Blurs over a stretch of the take, for anything private it shows.", of: .ref("blur"))),
-            .init("stills", .array("Frames of other takes, popped in over the clip.", of: .ref("still"))),
+            .init("stills", .array("Frames of other takes, popped in over the clip. Unless they pop out, they stay to its end, fading out as the next clip fades in over it.", of: .ref("still"))),
             .init("stillsIn", .ref("anchor", "When the first still pops in, the rest following one after another, 0.22 s apart; 0.35 s into the clip when not given.")),
             .init("stillsOut", .ref("anchor", "When the stills pop out, one after another in the order they popped in; they stay to the clip's end when not given.")),
-            .init("stillsBackground", .ref("color", "A color filling the canvas behind the stills, fading in as the first pops in, so they stand on it rather than on the clip's picture.")),
+            .init("stillsBackground", .ref("color", "A color filling the canvas behind the stills, fading in as the first pops in, so they stand on it rather than on the clip's picture, and out with them.")),
             .init("card", .ref("card")),
             .init("devices", .array("The device types whose videos play it; every one of the edit's when not given.", of: .choice(nil, DeviceType.allCases.map(\.rawValue)), minItems: 1, unique: true)),
             .init("turns", turns.described("How this clip shows the device turning; the edit's turns when not given.")),
@@ -283,7 +283,7 @@ extension EditFile {
             .init("y", .number("Its center, as a share of the video's height: 0 at the top, 1 at the bottom.", atLeast: 0, atMost: 1)),
             .init("color", .ref("color")),
             .init("from", .ref("anchor", "When it starts; once its clip has faded in when not given.")),
-            .init("to", .oneOf("When it ends: an anchor in its clip's take, or, naming a later clip, in that clip's take; as the next clip starts to fade in when not given.", [
+            .init("to", .oneOf("When it ends: an anchor in its clip's take, or, naming a later clip, in that clip's take; with its clip when not given, fading out as the next clip fades in over it.", [
                 .ref("anchor"), .ref("caption-end"),
             ])),
             .init("symbol", .ref("symbol")),
@@ -297,7 +297,7 @@ extension EditFile {
         ], required: ["step"])
         stepAnchor.not = [{ var both = Schema(); both.required = ["offset", "fraction"]; return both }()]
         var captionEnd = stepAnchor
-        captionEnd.description = "A later clip, by its id, and an anchor in that clip's take; as that clip's next starts to fade in, when it gives no step."
+        captionEnd.description = "A later clip, by its id, and an anchor in that clip's take; with that clip, when it gives no step, fading out as the next clip fades in over it."
         captionEnd.properties.insert(.init("clip", .string("The later clip's id.", nonEmpty: true)), at: 0)
         captionEnd.required = ["clip"]
 

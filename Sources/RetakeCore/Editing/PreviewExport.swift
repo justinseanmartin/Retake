@@ -1,10 +1,10 @@
 import AVFoundation
 import CoreImage
 
-/// Renders a composition in two passes. What's drawn over the picture renders only through an
-/// export session, which can't set a bit rate or draw a filter on each frame, so the first pass
-/// writes a master, ProRes, with the overlays and the sound, and copies it again drawing the blurs
-/// on each frame, when there are any, so the master hides what the video does. The second pass
+/// Renders a composition in two passes. An export session, which can't set a bit rate, writes the
+/// first pass, a master, ProRes, with the overlays and the sound, and copies it again drawing the
+/// blurs on each frame over the finished picture, when there are any, so the master hides what the
+/// video does. The second pass
 /// re-encodes the master to App Store Connect's specification for app previews, H.264 High Profile
 /// 4.0 at about 11 Mbps with 256 kbps stereo AAC at 48 kHz.
 public enum PreviewExport {
@@ -68,10 +68,7 @@ public enum PreviewExport {
     static func export(
         _ composition: EditComposition, audioMix: AVAudioMix?, layers: OverlayLayers?, metadata: [AVMetadataItem], to url: URL,
     ) async throws(RetakeError) {
-        let videoComposition = composition.videoComposition.mutableCopy() as! AVMutableVideoComposition
-        if let layers {
-            videoComposition.animationTool = AVVideoCompositionCoreAnimationTool(postProcessingAsVideoLayer: layers.video, in: layers.parent)
-        }
+        let videoComposition = try composition.videoComposition(drawing: layers)
         guard let session = AVAssetExportSession(asset: composition.composition, presetName: AVAssetExportPresetAppleProRes422LPCM) else {
             throw RetakeError(.failed, "There's no export for ProRes here.")
         }

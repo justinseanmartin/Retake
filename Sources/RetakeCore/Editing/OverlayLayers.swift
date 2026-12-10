@@ -2,37 +2,54 @@ import AppKit
 import AVFoundation
 import QuartzCore
 
-/// What's drawn over a video's picture, as Core Animation layers timed on the video's clock, for
-/// `AVVideoCompositionCoreAnimationTool`, which renders them only in an export. Blurs aren't layers:
-/// the export draws them on each frame.
+/// What's drawn over a video's picture, as Core Animation layers timed on the video's clock, which
+/// `ClipsCompositor` draws over each clip's picture. Blurs aren't layers: the export draws them on
+/// each frame.
 public struct OverlayLayers: @unchecked Sendable {
-    /// The whole canvas, holding `video` and what's drawn over it.
+    /// The whole canvas, holding what's drawn over the picture, and nothing under it.
     public let parent: CALayer
-    /// Where the composition's picture is drawn.
-    public let video: CALayer
+    /// Each of `parent`'s layers, with the clip it's drawn for and the clip whose end it lasts to,
+    /// as `Overlays` says, for the compositor to leave out of one side of a cross-fade.
+    public let parts: [Part]
+
+    public struct Part {
+        public let layer: CALayer
+        public let clip: Int
+        public let endsWithClip: Int?
+    }
 
     /// The layers for `overlays` on a canvas of `spec`'s size, `stills` being each still's frame,
     /// in the order of `overlays.stills`.
     public init(_ overlays: Overlays, spec: PreviewSpec, stills: [CGImage] = []) {
         let canvas = spec.size
-        parent = CALayer()
+        let parent = CALayer()
         parent.frame = CGRect(origin: .zero, size: canvas)
         // Top-down, as the canvas's positions are.
         parent.isGeometryFlipped = true
-        video = CALayer()
-        video.frame = parent.frame
-        parent.addSublayer(video)
 
-        for background in overlays.stillsBackgrounds { parent.addSublayer(Self.stillsBackground(background, canvas: canvas)) }
+        var parts: [Part] = []
+        func add(_ layers: [CALayer], clip: Int, endsWithClip: Int? = nil) {
+            for layer in layers {
+                parent.addSublayer(layer)
+                parts.append(Part(layer: layer, clip: clip, endsWithClip: endsWithClip))
+            }
+        }
+        for background in overlays.stillsBackgrounds {
+            add([Self.stillsBackground(background, canvas: canvas)], clip: background.clip, endsWithClip: background.endsWithClip)
+        }
         for (still, image) in zip(overlays.stills, stills) {
-            parent.addSublayer(Self.still(still, image: image.cropping(to: still.crop.integral) ?? image, canvas: canvas))
+            add([Self.still(still, image: image.cropping(to: still.crop.integral) ?? image, canvas: canvas)], clip: still.clip, endsWithClip: still.endsWithClip)
         }
-        for touch in overlays.touches { Self.touch(touch).forEach(parent.addSublayer) }
+        for touch in overlays.touches { add(Self.touch(touch), clip: touch.clip) }
         for spotlight in overlays.spotlights {
-            for layer in Self.spotlight(spotlight, canvas: canvas) { parent.addSublayer(layer) }
+            add(Self.spotlight(spotlight, canvas: canvas), clip: spotlight.clip, endsWithClip: spotlight.endsWithClip)
         }
-        for card in overlays.cards { parent.addSublayer(Self.card(card, canvas: canvas)) }
-        for caption in overlays.captions { parent.addSublayer(Self.caption(caption, canvas: canvas)) }
+        for card in overlays.cards { add([Self.card(card, canvas: canvas)], clip: card.clip, endsWithClip: card.endsWithClip) }
+        for caption in overlays.captions { add([Self.caption(caption, canvas: canvas)], clip: caption.clip, endsWithClip: caption.endsWithClip) }
+        self.parent = parent
+        self.parts = parts
+        // Commits the layers on this thread, where they were made, for drawing them on another.
+        CATransaction.flush()
     }
 
     // MARK: Touches
@@ -125,8 +142,7 @@ public struct OverlayLayers: @unchecked Sendable {
         ring.shadowOffset = .zero
         ring.opacity = 0
 
-        let length = spotlight.end - spotlight.start
-        let fade = animation("opacity", values: [0, 1, 1, 0], keyTimes: [0, min(0.2, length / 3), max(length - 0.2, length * 2 / 3), length], at: spotlight.start)
+        let fade = animation("opacity", values: [0, 1, 1, 0], keyTimes: spotlightOpacity(spotlight), at: spotlight.start)
         dim.add(fade, forKey: "opacity")
         ring.add(fade, forKey: "opacity")
         let pulse = CABasicAnimation(keyPath: "transform.scale")
@@ -142,6 +158,13 @@ public struct OverlayLayers: @unchecked Sendable {
         return [dim, ring]
     }
 
+    /// When a spotlight has come up, starts to fade out and has gone, in seconds from its start.
+    static func spotlightOpacity(_ spotlight: Overlays.Spotlight) -> [Double] {
+        let length = spotlight.end - spotlight.start
+        let rise = min(0.2, length / 3)
+        return [0, rise, spotlight.fadeOut.map { length - $0 } ?? max(length - 0.2, length * 2 / 3), length]
+    }
+
     // MARK: Stills
 
     /// How long a clip's stillsBackground takes to fade in.
@@ -153,10 +176,15 @@ public struct OverlayLayers: @unchecked Sendable {
         layer.frame = CGRect(origin: .zero, size: canvas)
         layer.backgroundColor = cgColor(background.color, alpha: background.color.alpha)
         layer.opacity = 0
-        let length = background.end - background.start
-        let fade = min(stillsBackgroundFade, length)
-        layer.add(animation("opacity", values: [0, 1, 1], keyTimes: [0, fade, length], at: background.start), forKey: "opacity")
+        layer.add(animation("opacity", values: [0, 1, 1, 0], keyTimes: stillsBackgroundOpacity(background), at: background.start), forKey: "opacity")
         return layer
+    }
+
+    /// When a stills background has faded in, and when it has gone, at its end, in seconds from its
+    /// start.
+    static func stillsBackgroundOpacity(_ background: Overlays.StillsBackground) -> [Double] {
+        let length = background.end - background.start
+        return [0, min(stillsBackgroundFade, length), length, length]
     }
 
     // MARK: Cards
@@ -232,7 +260,7 @@ public struct OverlayLayers: @unchecked Sendable {
         screen.opacity = 0
         let length = still.end - still.start
         guard still.popsOut else {
-            screen.add(animation("opacity", values: [0, 1, 1, 0], keyTimes: [0, 0.05, max(0.05, length - 0.15), length], at: still.start), forKey: "opacity")
+            screen.add(animation("opacity", values: [0, 1, 1, 0], keyTimes: stillOpacity(still), at: still.start), forKey: "opacity")
             return holder
         }
         // Shrinks away, as it popped in, and stays gone.
@@ -251,6 +279,15 @@ public struct OverlayLayers: @unchecked Sendable {
 
     /// Seconds a still takes to pop out.
     static let stillPopOut = 0.25
+    /// Seconds a still that doesn't pop out takes to fade out, when no cross-fade says.
+    static let stillFadeOut = 0.15
+
+    /// When a still that stays to its clip's end has come up, starts to fade out and has gone, in
+    /// seconds from its start.
+    static func stillOpacity(_ still: Overlays.Still) -> [Double] {
+        let length = still.end - still.start
+        return [0, 0.05, max(0.05, length - (still.fadeOut ?? stillFadeOut)), length]
+    }
 
     // MARK: Captions
 
@@ -316,11 +353,19 @@ public struct OverlayLayers: @unchecked Sendable {
             }
         }
         pill.opacity = 0
+        let opacity = captionOpacity(caption)
+        let (rise, fall, length) = (opacity[1], opacity[2], opacity[3])
+        pill.add(animation("opacity", values: [0, 1, 1, 0], keyTimes: opacity, at: caption.start), forKey: "opacity")
+        pill.add(animation("transform.scale", values: [0.85, 1.04, 1, 1], keyTimes: [0, rise, min(rise * 1.6, fall), length], at: caption.start), forKey: "scale")
+        return pill
+    }
+
+    /// When a caption has come up, starts to fade out and has gone, in seconds from its start: it
+    /// rises quickly, and falls as quickly unless its clip's cross-fade out fades it.
+    static func captionOpacity(_ caption: Overlays.Caption) -> [Double] {
         let length = caption.end - caption.start
         let rise = min(0.2, length / 3)
-        pill.add(animation("opacity", values: [0, 1, 1, 0], keyTimes: [0, rise, length - rise, length], at: caption.start), forKey: "opacity")
-        pill.add(animation("transform.scale", values: [0.85, 1.04, 1, 1], keyTimes: [0, rise, min(rise * 1.6, length - rise), length], at: caption.start), forKey: "scale")
-        return pill
+        return [0, rise, max(rise, length - (caption.fadeOut ?? rise)), length]
     }
 
     /// An SF Symbol in white, sized to sit beside text in `font`.
@@ -354,8 +399,14 @@ public struct OverlayLayers: @unchecked Sendable {
 
     // MARK: Timing
 
-    /// A keyframe animation on the video's clock; `keyTimes` are seconds after `time`.
+    /// A keyframe animation on the video's clock; `keyTimes` are seconds after `time`. Ending on
+    /// two keyframes at once, as a hold to the end does, it ends on the last: Core Animation would
+    /// hold the one before, so that one comes a millisecond earlier.
     static func animation(_ keyPath: String, values: [Any], keyTimes: [Double], at time: Double) -> CAKeyframeAnimation {
+        var keyTimes = keyTimes
+        if keyTimes.count > 2, keyTimes[keyTimes.count - 2] >= keyTimes[keyTimes.count - 1] {
+            keyTimes[keyTimes.count - 2] = max(keyTimes[keyTimes.count - 1] - 0.001, keyTimes[keyTimes.count - 3])
+        }
         let duration = max(keyTimes.last ?? 0, 0.001)
         let animation = CAKeyframeAnimation(keyPath: keyPath)
         animation.values = values

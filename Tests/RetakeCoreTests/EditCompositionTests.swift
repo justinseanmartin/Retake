@@ -185,10 +185,11 @@ struct EditCompositionTests {
         return try #require(sample)
     }
 
-    /// The middle pixel of the composition's frame at `seconds`, as red, green and blue.
-    func color(of composition: EditComposition, at seconds: Double) async throws -> (Int, Int, Int) {
+    /// The pixel of the composition's frame at `seconds`, with `layers` drawn, at `x` and `y`, shares
+    /// of the canvas from its top left: its middle unless told, as red, green and blue.
+    func color(of composition: EditComposition, at seconds: Double, drawing layers: OverlayLayers? = nil, x: Double = 0.5, y: Double = 0.5) async throws -> (Int, Int, Int) {
         let generator = AVAssetImageGenerator(asset: composition.composition)
-        generator.videoComposition = composition.videoComposition
+        generator.videoComposition = try composition.videoComposition(drawing: layers)
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero
         let image = try await generator.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image
@@ -197,7 +198,8 @@ struct EditCompositionTests {
             data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
             space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue,
         ))
-        context.draw(image, in: CGRect(x: -CGFloat(image.width / 2), y: -CGFloat(image.height / 2), width: CGFloat(image.width), height: CGFloat(image.height)))
+        // A bitmap context's origin is at its bottom.
+        context.draw(image, in: CGRect(x: -CGFloat(image.width) * x, y: -CGFloat(image.height) * (1 - y), width: CGFloat(image.width), height: CGFloat(image.height)))
         return (Int(pixel[0]), Int(pixel[1]), Int(pixel[2]))
     }
 
@@ -223,20 +225,58 @@ struct EditCompositionTests {
         #expect(between.0 > green.0 + 40 && between.1 > red.1 + 40, "half way through the cross-fade, some of each")
     }
 
-    @Test func aClipItsCardCoversDoesntShowThroughTheCrossfadesEitherSide() async throws {
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let movies = ["red": try await movie("red", red: 255, green: 0, blue: 0), "green": try await movie("green", red: 0, green: 255, blue: 0)]
+    /// Red playing 0–1 s, and green cross-fading in over it from 0.75 s to 1.75 s, on a canvas of
+    /// `spec`'s size; the frame at `seconds` with `overlays` drawn, at `x` and `y`, shares of the
+    /// canvas from its top left, as red, green and blue.
+    func crossfade(_ overlays: Overlays, at seconds: Double, x: Double = 0.5, y: Double = 0.5, spec: PreviewSpec = PreviewSpec(width: 64, height: 96, framesPerSecond: 30)) async throws -> (Int, Int, Int) {
+        let red = folder.appending(path: "red.mov"), green = folder.appending(path: "green.mov")
+        let movies = FileManager.default.fileExists(atPath: green.path) ? ["red": red, "green": green]
+            : ["red": try await movie("red", red: 255, green: 0, blue: 0), "green": try await movie("green", red: 0, green: 255, blue: 0)]
         let plan = CutPlan(placements: [
             .init(take: "red", from: 0, to: 1, speed: 1, start: 0, duration: 1, crossfade: 0),
-            .init(take: "green", from: 0, to: 1, speed: 1, start: 0.75, duration: 1, crossfade: 0.25, coveredFromStart: true, coveredToEnd: true),
-            .init(take: "red", from: 0, to: 1, speed: 1, start: 1.5, duration: 1, crossfade: 0.25),
+            .init(take: "green", from: 0, to: 1, speed: 1, start: 0.75, duration: 1, crossfade: 0.25),
         ])
-        let composition = try await EditComposition.make(plan, movies: movies, logs: logs("red", "green"), spec: PreviewSpec(width: 64, height: 96, framesPerSecond: 30), background: .black)
-        // The card, drawn over the picture, fades in and out over these; under it, only red.
-        for at in [0.875, 1.625] {
-            let under = try await color(of: composition, at: at)
-            #expect(under.0 > under.1 + 150, "at \(at) s, only the clip the card doesn't cover")
-        }
+        let composition = try await EditComposition.make(plan, movies: movies, logs: logs("red", "green"), spec: spec, background: .black)
+        return try await color(of: composition, at: seconds, drawing: OverlayLayers(overlays, spec: spec), x: x, y: y)
+    }
+
+    static let blue = Color(hex: "#0000FF")!
+
+    @Test func whatLastsToAClipsEndCrossfadesOutWithItsPictureAsOne() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var overlays = Overlays()
+        overlays.cards = [.init(color: Self.blue, start: 0, end: 1, fadeIn: 0, fadeOut: 0, clip: 0, endsWithClip: 0)]
+        // Half way through, half the card and half green: none of the red it covers shows through.
+        let between = try await crossfade(overlays, at: 0.875)
+        #expect(between.0 < 30 && abs(between.1 - 128) < 40 && abs(between.2 - 128) < 40, "\(between)")
+        let after = try await crossfade(overlays, at: 1.25)
+        #expect(after.1 > after.2 + 150, "gone once the cross-fade's done: \(after)")
+    }
+
+    @Test func whatsDrawnForTheClipComingInCrossfadesInWithIt() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var overlays = Overlays()
+        overlays.cards = [.init(color: Self.blue, start: 0.75, end: 1.75, fadeIn: 0, fadeOut: 0, clip: 1)]
+        let between = try await crossfade(overlays, at: 0.875)
+        #expect(abs(between.0 - 128) < 40 && between.1 < 30 && abs(between.2 - 128) < 40, "half red, half the card over the green: \(between)")
+    }
+
+    @Test func whatRunsOnPastTheCrossfadeStaysUpOverBoth() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var overlays = Overlays()
+        overlays.cards = [.init(color: Self.blue, start: 0, end: 1.5, fadeIn: 0, fadeOut: 0, clip: 0)]
+        let between = try await crossfade(overlays, at: 0.875)
+        #expect(between.0 < 30 && between.1 < 30 && between.2 > 220, "\(between)")
+    }
+
+    @Test func theOverlaysAreDrawnTopDownOnTheCanvas() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var overlays = Overlays()
+        // A spotlight dims all but its rectangle, in the top quarter of the canvas.
+        overlays.spotlights = [.init(rect: CGRect(x: 0, y: 0, width: 400, height: 150), color: .white, start: 0, end: 1)]
+        let spec = PreviewSpec(width: 400, height: 600, framesPerSecond: 30)
+        let lit = try await crossfade(overlays, at: 0.5, y: 0.1, spec: spec), dimmed = try await crossfade(overlays, at: 0.5, y: 0.9, spec: spec)
+        #expect(lit.0 > 220 && dimmed.0 < 170, "lit \(lit), dimmed \(dimmed)")
     }
 
     @Test func aTurnInAClipChangesItsFramingThereAndIsBlurredAroundIt() async throws {

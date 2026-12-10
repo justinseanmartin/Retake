@@ -555,7 +555,10 @@ captures.
 A clip can:
 
 - **Play faster or slower**, to skip waits without cutting them.
-- **Cross-fade** into the clip before, with its sound fading over a longer time if needed.
+- **Cross-fade** into the clip before, with its sound fading over a longer time if needed. Each
+  clip cross-fades as one picture with what's drawn over it to its end, such as its stills and
+  captions, and with what's drawn for it from its start, such as its card; what runs on past the
+  cross-fade, such as a caption into a later clip, stays up over both.
 - **Draw the take's touches**, from the step log: every tap and drag, unless the clip sets `"touches": false`.
   They're white unless the edit's `touchColor` says otherwise; a clip's `touchColor` changes its
   own, and its `touchColors` a single touch's, by the step that made it.
@@ -567,7 +570,8 @@ A clip can:
   what's under it never shows; with a `from` or `to`, over that stretch only.
 - **Pop in stills** from other takes, over the clip or over a color of their own (`stillsBackground`),
   one after another from `stillsIn`, or just after the clip starts, and pop them out again, in the
-  same order, at `stillsOut`.
+  same order, at `stillsOut`. Without `stillsOut` they stay to the clip's end, fading out, with
+  their color, as the next clip cross-fades in.
 - **Cue sound effects**, which play at normal speed however fast the clip plays, or play the take's
   own sound; see [sound](#sound).
 - **Show the device orientation rotating**, when a scene turns it; see [turns](#turns).
@@ -710,12 +714,14 @@ and a 6.9-inch iPhone, naming the takes on each.
 ### Captions
 
 A clip's `captions` are text over the video, shown from its `from` to its `to`
-[anchors](#anchors-times-that-follow-the-app). A caption with neither is up for the whole clip, but
-clear of its cross-fades. Any number can be up at once, and they may overlap; when and where each
-appears is the edit's to say. A caption's `to` can name a later clip by its `id`, to stay up over the
-clips until then, as `{ "clip": "sync", "step": "synced", "offset": -0.2 }` does in the
-[edit above](#edits-the-video-cut-from-the-takes). Only `to` can name another clip: a caption that
-starts in a later clip belongs to that clip.
+[anchors](#anchors-times-that-follow-the-app). A caption with neither is up for the whole clip: it
+comes up once the clip has cross-faded in, and fades out with the clip as the next one cross-fades
+in over it. One that ends at an anchor fades out quickly there. Any number can be up at once, and
+they may overlap; when and where each appears is the edit's to say. A caption's `to` can name a
+later clip by its `id`, to stay up over the clips until then, as `{ "clip": "sync", "step":
+"synced", "offset": -0.2 }` does in the [edit above](#edits-the-video-cut-from-the-takes), or, with
+no step, to go with that clip. Only `to` can name another clip: a caption that starts in a later
+clip belongs to that clip.
 
 An anchor outside the part of the take its clip plays fails the `cut`, naming the caption.
 

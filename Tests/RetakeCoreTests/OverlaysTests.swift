@@ -42,13 +42,15 @@ struct OverlaysTests {
             {"id": "later", "take": "walk", "from": {"step": "b"}, "to": {"step": "end"}, "crossfade": 0.5}
             """#)
         // The first clip plays 1–2 s of the take as 0–1 s; the later one 2–6 s from 0.5 s, fading in
-        // over it until 1 s. The whole clip's caption goes as the later one starts to fade in.
+        // over it until 1 s. The whole clip's caption lasts to its end, held for the cross-fade to
+        // fade out with the clip; the other, ending at a step, fades quickly.
         #expect(placed.captions.map(\.start) == [0, 0.75])
-        #expect(placed.captions.map(\.end) == [0.5, 3.5])
+        #expect(placed.captions.map(\.end) == [1, 3.5])
+        #expect(placed.captions.map(\.fadeOut) == [0, nil] && placed.captions.map(\.endsWithClip) == [0, nil])
         #expect(placed.captions[1].y == 0.9 && placed.captions[1].color == Color(hex: "#1F6FEB"))
     }
 
-    @Test func aCaptionThatDoesntSayWhenKeepsClearOfTheCrossfades() throws {
+    @Test func aCaptionThatDoesntSayWhenComesUpAfterItsCrossfadeAndGoesWithTheNext() throws {
         let placed = try overlays(#"""
             {"take": "walk", "from": {"step": "a"}, "to": {"step": "b"}},
             {"id": "middle", "take": "walk", "from": {"step": "b"}, "to": {"step": "end"}, "crossfade": 0.5, "captions": [
@@ -58,10 +60,43 @@ struct OverlaysTests {
             {"id": "last", "take": "walk", "from": {"step": "a"}, "to": {"step": "b"}, "crossfade": 0.25},
             {"take": "walk", "from": {"step": "a"}, "to": {"step": "b"}, "crossfade": 0.25}
             """#)
-        // The middle clip fades in over 0.5–1 s and plays to 4.5 s; the last fades in from 4.25 s,
-        // plays to 5.25 s, and the one after it fades in from 5 s.
+        // The middle clip fades in over 0.5–1 s and plays to 4.5 s; the last fades in over 4.25–4.5 s,
+        // plays to 5.25 s, and the one after it fades in over 5–5.25 s.
         #expect(placed.captions.map(\.start) == [1, 1])
-        #expect(placed.captions.map(\.end) == [4.25, 5])
+        #expect(placed.captions.map(\.end) == [4.5, 5.25])
+        #expect(placed.captions.map(\.endsWithClip) == [1, 2] && placed.captions.map(\.clip) == [1, 1])
+    }
+
+    /// Seconds into the video each of `keyTimes`, from `start`, falls; to a microsecond.
+    func at(_ start: Double, _ keyTimes: [Double]) -> [Double] {
+        keyTimes.map { (($0 + start) * 1e6).rounded() / 1e6 }
+    }
+
+    @Test func whatLastsToItsClipsEndIsHeldForTheCrossfadeOrFadesQuicklyWithoutOne() throws {
+        let placed = try overlays(#"""
+            {"take": "walk", "from": {"step": "a"}, "to": {"step": "end"}, "stillsBackground": "#F4F1EA",
+             "stills": [{"take": "walk", "at": 1}, {"take": "walk", "at": 2}], "captions": [{"text": "Montage", "y": 0.1, "color": "#000000"}],
+             "spotlight": {"rect": {"x": 0, "y": 0, "width": 10, "height": 10}}},
+            {"take": "walk", "from": {"step": "b"}, "to": {"step": "end"}, "crossfade": 0.8,
+             "stills": [{"take": "walk", "at": 1}], "captions": [{"text": "No cross-fade after", "y": 0.1, "color": "#000000"}]},
+            {"take": "walk", "from": {"step": "a"}, "to": {"step": "b"}, "crossfade": 0}
+            """#)
+        // The first clip plays to 5 s; the second fades in over it from 4.2 s, plays to 8.2 s, and
+        // the third cuts in there. What lasts to the first's end is up, whole, to its end, for the
+        // cross-fade to fade out with its picture.
+        let (montage, cut) = (placed.captions[0], placed.captions[1])
+        #expect(montage.end == 5 && montage.fadeOut == 0)
+        #expect(at(montage.start, OverlayLayers.captionOpacity(montage)) == [0, 0.2, 5, 5])
+        #expect(at(placed.stills[0].start, OverlayLayers.stillOpacity(placed.stills[0])) == [0.35, 0.4, 5, 5])
+        #expect(at(placed.stills[1].start, OverlayLayers.stillOpacity(placed.stills[1])) == [0.57, 0.62, 5, 5])
+        let background = placed.stillsBackgrounds[0]
+        #expect(at(background.start, OverlayLayers.stillsBackgroundOpacity(background)) == [0.1, 0.35, 5, 5])
+        #expect(at(0, OverlayLayers.spotlightOpacity(placed.spotlights[0])) == [0, 0.2, 5, 5])
+        #expect(([montage.endsWithClip, background.endsWithClip, placed.spotlights[0].endsWithClip] + placed.stills.prefix(2).map(\.endsWithClip)).allSatisfy { $0 == 0 })
+        // With no cross-fade after, the quick fades.
+        #expect(cut.end == 8.2 && cut.fadeOut == nil && placed.stills[2].fadeOut == nil)
+        #expect(at(cut.start, OverlayLayers.captionOpacity(cut)) == [5, 5.2, 8, 8.2])
+        #expect(at(placed.stills[2].start, OverlayLayers.stillOpacity(placed.stills[2])) == [4.55, 4.6, 8.05, 8.2])
     }
 
     @Test func aTouchIsDrawnWhereItLandedAndASpotlightAroundItsElement() throws {
@@ -136,10 +171,10 @@ struct OverlaysTests {
         #expect(placed.stillsBackgrounds.count == 1 && background.color == Color(hex: "#F4F1EA"))
         #expect(abs(background.start + OverlayLayers.stillsBackgroundFade - placed.stills[0].start) < 1e-9 && background.end == 5)
         let layers = OverlayLayers(placed, spec: spec, stills: [Self.pixel, Self.pixel])
-        #expect(layers.parent.sublayers?[1].backgroundColor != nil, "over the picture, under the stills")
+        #expect(layers.parent.sublayers?[0].backgroundColor != nil, "under the stills")
     }
 
-    @Test func aCardFadesWithTheCrossFadesEitherSideOrQuicklyOverAStretchOfItsOwn() throws {
+    @Test func aCardComesAndGoesWithItsClipOrFadesQuicklyOverAStretchOfItsOwn() throws {
         let placed = try overlays(#"""
             {"take": "walk", "from": {"step": "a"}, "to": {"step": "b"}},
             {"take": "walk", "from": {"step": "a"}, "to": {"step": "end"}, "crossfade": 0.5, "card": {"color": "#FFD43B"},
@@ -148,7 +183,8 @@ struct OverlaysTests {
             """#)
         // 1–2 s of the take as 0–1 s; 1–6 s as 0.5–5.5 s; 2–6 s as 5.1–9.1 s, b ending at 3 s.
         let whole = placed.cards[0], own = placed.cards[1]
-        #expect(whole.start == 0.5 && whole.end == 5.5 && whole.fadeIn == 0.5 && abs(whole.fadeOut - 0.4) < 1e-9)
+        // Over the whole clip, drawn with its picture, which the cross-fades fade in and out.
+        #expect(whole.start == 0.5 && whole.end == 5.5 && whole.fadeIn == 0 && whole.fadeOut == 0 && whole.clip == 1 && whole.endsWithClip == 1)
         #expect(abs(own.start - 7.1) < 1e-9 && abs(own.end - 9.1) < 1e-9 && own.fadeIn == Overlays.cardFade && own.fadeOut == 0, "to the video's end: \(own)")
         let layers = OverlayLayers(placed, spec: spec)
         #expect(layers.parent.sublayers?.last?.cornerRadius ?? 0 > 0, "the caption, a pill, over the cards")
@@ -161,7 +197,7 @@ struct OverlaysTests {
             """#)
         // The clip plays 1–6 s of the take as 0–5 s; b ends at 3 s in the take, 2 s in the video.
         let ends = placed.stills.map { ($0.end * 1000).rounded() / 1000 }
-        #expect(ends == [2.5, 2.72, 2.94] && placed.stills.allSatisfy(\.popsOut))
+        #expect(ends == [2.5, 2.72, 2.94] && placed.stills.allSatisfy { $0.popsOut && $0.fadeOut == nil })
         #expect(throws: RetakeError.self, "before they've popped in") {
             try overlays(#"{"take": "walk", "from": {"step": "a"}, "to": {"step": "end"}, "stillsOut": {"step": "a"}, "stills": [{"take": "walk", "at": 1}]}"#)
         }
@@ -235,10 +271,10 @@ struct OverlaysTests {
         overlays.touches = [.init(from: CGPoint(x: 10, y: 10), to: CGPoint(x: 50, y: 50), start: 0.5, duration: 0.4)]
         overlays.spotlights = [.init(rect: CGRect(x: 10, y: 10, width: 20, height: 20), color: .white, start: 0, end: 1)]
         let layers = OverlayLayers(overlays, spec: spec)
-        // The picture; the drag's tail, a circle every thirtieth of a second it moves bar the first,
-        // and its own circle; a spotlight's dimming and ring; and a caption, in that order.
-        let expected = 1 + 11 + 1 + 2 + 1
-        #expect(layers.parent.sublayers?.count == expected)
+        // The drag's tail, a circle every thirtieth of a second it moves bar the first, and its own
+        // circle; a spotlight's dimming and ring; and a caption, in that order.
+        let expected = 11 + 1 + 2 + 1
+        #expect(layers.parent.sublayers?.count == expected && layers.parts.map(\.layer) == layers.parent.sublayers)
         let caption = layers.parent.sublayers!.last!
         #expect(caption.position == CGPoint(x: 600, y: 400) && caption.sublayers?.count == 2, "its text and its symbol")
     }

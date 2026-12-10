@@ -5,6 +5,23 @@ came before. From 0.1.0 until 1.0, a breaking change comes with a new minor vers
 0.2, and a patch version adds to what's there without breaking it. Either way, a breaking change is
 spelled out first in its release's entry, with how to move a project. Pin a version with `mise use github:justinseanmartin/Retake@<version>`.
 
+## 0.0.4 (2026-12-09)
+
+**Cuts**
+
+- **A clip cross-fades as one picture with what's drawn over it.** What lasts to a clip's end, its
+  stills that don't pop out with their `stillsBackground`, a card or spotlight with no `to`, and a
+  caption with no `to` or whose `to` names a later clip and no step, fades out with the clip's
+  picture as the next clip cross-fades in, rather than on its own over a picture already part the
+  next clip's, which showed the picture under it through as it went. What's drawn for the clip
+  coming in, such as its card, fades in with it, and what runs on past the cross-fade stays up
+  over both. Where no cross-fade follows, these go at the clip's end as before, and what ends at
+  an anchor fades quickly as before. A caption that doesn't say when now lasts to its clip's end,
+  not until the next starts to fade in, and a stills background no longer stays up over the clips
+  after its own.
+- **`cut` drops a caption's `to` in seconds** when it's the end of the caption's clip, where the
+  caption now goes anyway, rather than when the next clip starts to fade in.
+
 ## 0.0.3 (2026-11-11)
 
 **Breaking: scenes pick their device types as edits do.** A project's scenes move out of

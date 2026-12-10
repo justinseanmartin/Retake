@@ -108,7 +108,7 @@ public enum CutPreparer {
     }
 
     /// The paths, among `paths`, of captions' `from`s and `to`s that are their caption's default on
-    /// every device type: as its clip has faded in, or as the next starts to fade in over it, to a
+    /// every device type: as its clip has faded in, or as it ends, the next having faded in over it, to a
     /// sixtieth of a second. Saying nothing says the same, and goes on saying it however the takes'
     /// timing changes. Nothing, unless every type's video plans.
     static func captionDefaults(_ edit: EditFile, types: [DeviceType], among paths: Set<String>, log: (String, DeviceType) -> TakeLog?) -> Set<String> {
@@ -121,10 +121,9 @@ public enum CutPreparer {
             guard let plan = try? CutPlan.make(video, timelines: timelines) else { return [] }
             for (index, (clip, placement)) in zip(video.clips, plan.placements).enumerated() {
                 guard let timeline = timelines[clip.take] else { return [] }
-                let next = plan.placements.indices.contains(index + 1) ? plan.placements[index + 1].crossfade : 0
                 for (captionIndex, caption) in clip.captions.enumerated() {
                     let at = JSONPath.root.appending("clips").appending(index).appending("captions").appending(captionIndex)
-                    let ends = [("from", caption.from, placement.start + placement.crossfade), ("to", caption.to?.clip == nil ? caption.to?.anchor : nil, placement.end - next)]
+                    let ends = [("from", caption.from, placement.start + placement.crossfade), ("to", caption.to?.clip == nil ? caption.to?.anchor : nil, placement.end)]
                     for (key, anchor, moment) in ends {
                         let source = edit.source(of: at.appending(key), for: type).description
                         guard let anchor, paths.contains(source), let time = try? timeline.time(of: anchor) else { continue }

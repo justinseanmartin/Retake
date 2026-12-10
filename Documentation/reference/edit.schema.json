@@ -265,7 +265,7 @@
           }
         },
         "stills": {
-          "description": "Frames of other takes, popped in over the clip.",
+          "description": "Frames of other takes, popped in over the clip. Unless they pop out, they stay to its end, fading out as the next clip fades in over it.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/still"
@@ -281,7 +281,7 @@
         },
         "stillsBackground": {
           "$ref": "#/$defs/color",
-          "description": "A color filling the canvas behind the stills, fading in as the first pops in, so they stand on it rather than on the clip's picture."
+          "description": "A color filling the canvas behind the stills, fading in as the first pops in, so they stand on it rather than on the clip's picture, and out with them."
         },
         "card": {
           "$ref": "#/$defs/card"
@@ -338,7 +338,7 @@
           "description": "When it starts; once its clip has faded in when not given."
         },
         "to": {
-          "description": "When it ends: an anchor in its clip's take, or, naming a later clip, in that clip's take; as the next clip starts to fade in when not given.",
+          "description": "When it ends: an anchor in its clip's take, or, naming a later clip, in that clip's take; with its clip when not given, fading out as the next clip fades in over it.",
           "oneOf": [
             {
               "$ref": "#/$defs/anchor"
@@ -901,7 +901,7 @@
       }
     },
     "caption-end": {
-      "description": "A later clip, by its id, and an anchor in that clip's take; as that clip's next starts to fade in, when it gives no step.",
+      "description": "A later clip, by its id, and an anchor in that clip's take; with that clip, when it gives no step, fading out as the next clip fades in over it.",
       "type": "object",
       "properties": {
         "clip": {
@@ -1180,7 +1180,7 @@
           }
         },
         "stills": {
-          "description": "Frames of other takes, popped in over the clip.",
+          "description": "Frames of other takes, popped in over the clip. Unless they pop out, they stay to its end, fading out as the next clip fades in over it.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/still"
@@ -1196,7 +1196,7 @@
         },
         "stillsBackground": {
           "$ref": "#/$defs/color-override",
-          "description": "A color filling the canvas behind the stills, fading in as the first pops in, so they stand on it rather than on the clip's picture."
+          "description": "A color filling the canvas behind the stills, fading in as the first pops in, so they stand on it rather than on the clip's picture, and out with them."
         },
         "card": {
           "$ref": "#/$defs/card-override"
@@ -1244,7 +1244,7 @@
           "description": "When it starts; once its clip has faded in when not given."
         },
         "to": {
-          "description": "When it ends: an anchor in its clip's take, or, naming a later clip, in that clip's take; as the next clip starts to fade in when not given.",
+          "description": "When it ends: an anchor in its clip's take, or, naming a later clip, in that clip's take; with its clip when not given, fading out as the next clip fades in over it.",
           "oneOf": [
             {
               "$ref": "#/$defs/anchor-override"
@@ -1648,7 +1648,7 @@
       }
     },
     "caption-end-override": {
-      "description": "A later clip, by its id, and an anchor in that clip's take; as that clip's next starts to fade in, when it gives no step.",
+      "description": "A later clip, by its id, and an anchor in that clip's take; with that clip, when it gives no step, fading out as the next clip fades in over it.",
       "type": "object",
       "properties": {
         "clip": {

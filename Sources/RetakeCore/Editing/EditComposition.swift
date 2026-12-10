@@ -81,6 +81,7 @@ public struct EditComposition: @unchecked Sendable {
         videoComposition.renderSize = spec.size
         videoComposition.frameDuration = CMTime(value: 1, timescale: CMTimeScale(spec.framesPerSecond))
         videoComposition.instructions = instructions(plan, tracks: tracks, framings: framings, background: background)
+        videoComposition.customVideoCompositorClass = ClipsCompositor.self
         return EditComposition(composition: composition, videoComposition: videoComposition, plan: plan, framings: framings, turnBlurs: turnBlurs)
     }
 
@@ -94,50 +95,36 @@ public struct EditComposition: @unchecked Sendable {
     }
 
     /// One instruction for each stretch a clip plays alone, and one for each cross-fade, the clip
-    /// coming in on top and fading in over the one going out; or, where a card covers either side,
-    /// only the other side's picture, which the card fades over.
+    /// coming in fading in over the one going out, each drawn with what's drawn over it.
     static func instructions(
         _ plan: CutPlan, tracks: [AVMutableCompositionTrack], framings: [[(at: Double, framing: ClipFraming)]], background: Color,
-    ) -> [AVVideoCompositionInstruction] {
-        func layer(_ index: Int) -> AVMutableVideoCompositionLayerInstruction {
-            let layer = AVMutableVideoCompositionLayerInstruction(assetTrack: tracks[index % 2])
-            for (number, (at, framing)) in framings[index].enumerated() {
-                let when = number == 0 ? .zero : time(at)
-                layer.setTransform(framing.transform, at: when)
-                layer.setCropRectangle(framing.cropRect, at: when)
-            }
-            return layer
+    ) -> [ClipsInstruction] {
+        let ground = CGColor(srgbRed: background.red, green: background.green, blue: background.blue, alpha: background.alpha)
+        func clip(_ index: Int) -> ClipsInstruction.Clip {
+            .init(index: index, track: tracks[index % 2].trackID, framings: framings[index])
         }
-        func instruction(_ range: CMTimeRange, _ layers: [AVMutableVideoCompositionLayerInstruction]) -> AVMutableVideoCompositionInstruction {
-            let instruction = AVMutableVideoCompositionInstruction()
-            instruction.timeRange = range
-            instruction.layerInstructions = layers
-            instruction.backgroundColor = CGColor(srgbRed: background.red, green: background.green, blue: background.blue, alpha: background.alpha)
-            return instruction
-        }
-
-        var instructions: [AVVideoCompositionInstruction] = []
+        var instructions: [ClipsInstruction] = []
         var cursor = time(0)
         for (index, placement) in plan.placements.enumerated() {
-            let next = plan.placements.indices.contains(index + 1) ? plan.placements[index + 1] : nil
-            let fadeOut = next?.crossfade ?? 0
+            let fadeOut = plan.placements.indices.contains(index + 1) ? plan.placements[index + 1].crossfade : 0
             let alone = CMTimeRange(start: cursor, end: time(placement.end - fadeOut))
-            instructions.append(instruction(alone, [layer(index)]))
+            instructions.append(ClipsInstruction(timeRange: alone, outgoing: clip(index), incoming: nil, background: ground, overlays: nil))
             if fadeOut > 0 {
                 let overlap = CMTimeRange(start: alone.end, end: time(placement.end))
-                let incoming = layer(index + 1)
-                if next?.coveredFromStart == true {
-                    instructions.append(instruction(overlap, [layer(index)]))
-                } else if placement.coveredToEnd {
-                    instructions.append(instruction(overlap, [incoming]))
-                } else {
-                    incoming.setOpacityRamp(fromStartOpacity: 0, toEndOpacity: 1, timeRange: overlap)
-                    instructions.append(instruction(overlap, [incoming, layer(index)]))
-                }
+                instructions.append(ClipsInstruction(timeRange: overlap, outgoing: clip(index), incoming: clip(index + 1), background: ground, overlays: nil))
             }
             cursor = time(placement.end)
         }
         return instructions
+    }
+
+    /// The video composition, drawing `layers` over the picture.
+    public func videoComposition(drawing layers: OverlayLayers?) throws(RetakeError) -> AVVideoComposition {
+        guard let layers else { return videoComposition }
+        let renderer = try OverlayRenderer(layers, size: videoComposition.renderSize)
+        let drawn = videoComposition.mutableCopy() as! AVMutableVideoComposition
+        drawn.instructions = videoComposition.instructions.map { ($0 as! ClipsInstruction).with(renderer) }
+        return drawn
     }
 
     static func addTrack(to composition: AVMutableComposition) throws(RetakeError) -> AVMutableCompositionTrack {

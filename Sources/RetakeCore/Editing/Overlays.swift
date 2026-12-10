@@ -14,6 +14,12 @@ public struct Overlays: Equatable, Sendable {
         public var symbol: Edit.Symbol?
         public var start: Double
         public var end: Double
+        /// Seconds it fades out over before `end`: a quick fade, as it came up, when nil; none when
+        /// the cross-fade after its clip fades it out with the clip.
+        public var fadeOut: Double? = nil
+        /// The clip it's drawn for, and the clip whose end it lasts to, if it does: see `Overlays`.
+        public var clip = 0
+        public var endsWithClip: Int? = nil
     }
 
     /// A touch the take made: a tap by point, or a drag from one point to another over `duration`.
@@ -23,6 +29,8 @@ public struct Overlays: Equatable, Sendable {
         public var start: Double
         public var duration: Double
         public var color: Color = .white
+        /// The clip it's drawn for.
+        public var clip = 0
     }
 
     public struct Spotlight: Equatable, Sendable {
@@ -30,6 +38,12 @@ public struct Overlays: Equatable, Sendable {
         public var color: Color
         public var start: Double
         public var end: Double
+        /// Seconds it fades out over before `end`: a quick fade when nil; none when the cross-fade
+        /// after its clip fades it out with the clip.
+        public var fadeOut: Double? = nil
+        /// The clip it's drawn for, and the clip whose end it lasts to, if it does: see `Overlays`.
+        public var clip = 0
+        public var endsWithClip: Int? = nil
     }
 
     public struct Blur: Equatable, Sendable {
@@ -53,6 +67,12 @@ public struct Overlays: Equatable, Sendable {
         public var end: Double
         /// Whether it pops out at `end`, rather than staying to its clip's.
         public var popsOut = false
+        /// Seconds it fades out over before `end`: a quick fade when nil; none when the cross-fade
+        /// after its clip fades it out with the clip. Not for one that pops out.
+        public var fadeOut: Double? = nil
+        /// The clip it's drawn for, and the clip whose end it lasts to, if it does: see `Overlays`.
+        public var clip = 0
+        public var endsWithClip: Int? = nil
     }
 
     public var captions: [Caption] = []
@@ -67,6 +87,9 @@ public struct Overlays: Equatable, Sendable {
         public var color: Color
         public var start: Double
         public var end: Double
+        /// The clip it's drawn for, and the clip whose end it lasts to, if it does: see `Overlays`.
+        public var clip = 0
+        public var endsWithClip: Int? = nil
     }
 
     /// A clip's card, covering the canvas from `start` to `end`, fading in over `fadeIn` and out over
@@ -79,8 +102,18 @@ public struct Overlays: Equatable, Sendable {
         public var end: Double
         public var fadeIn: Double
         public var fadeOut: Double
+        /// The clip it's drawn for, and the clip whose end it lasts to, if it does: see `Overlays`.
+        public var clip = 0
+        public var endsWithClip: Int? = nil
     }
 
+    /// Each overlay is drawn for a clip, and some last to a clip's end. Where one clip cross-fades
+    /// into the next, the two are blended whole, each with what's drawn for it: the clip going out
+    /// with everything up but what's drawn for the clip coming in, and the clip coming in with
+    /// everything up but what lasts to the end of the one going out. So what lasts to a clip's end
+    /// fades out with its picture, as one, and what's drawn for the clip coming in fades in with
+    /// its; what's neither, such as a caption running on into a later clip, stays up over both.
+    ///
     /// The overlays of `video`, as `plan` places its clips, each framed as `framings` says (from
     /// `EditComposition`), its anchors and elements resolved in its scene's take in `timelines`.
     /// Fails (1), naming where, for an anchor or element that doesn't resolve, a caption that ends
@@ -127,29 +160,34 @@ public struct Overlays: Equatable, Sendable {
                 return framing(at: videoTime).canvasRect(points.insetBy(dx: -padding, dy: -padding))
             }
 
-            // A caption that doesn't say when keeps clear of the cross-fades: it comes up once its
-            // clip has faded in, and goes as the next one starts to fade in over it.
-            func shown(until index: Int) -> Double {
-                let next = plan.placements.indices.contains(index + 1) ? plan.placements[index + 1].crossfade : 0
-                return plan.placements[index].end - next
+            // A caption that doesn't say when keeps clear of its clip's cross-fade in: it comes up
+            // once its clip has faded in. It lasts to the clip's end, going with it.
+            func shown(until index: Int) -> (end: Double, endsWithClip: Int?) {
+                (plan.placements[index].end, index)
             }
             for (captionIndex, caption) in clip.captions.enumerated() {
                 let what = "captions[\(captionIndex)]"
                 let start = try time(caption.from, "\(what).from") ?? placement.start + placement.crossfade
-                var end = shown(until: index)
+                var (end, endsWithClip) = shown(until: index)
                 if let to = caption.to {
+                    var until = index
                     if let later = to.clip {
                         guard let laterIndex = indices[later], laterIndex > index else {
                             throw RetakeError(.failed, "\(name).\(what).to: there's no later clip \"\(later)\".")
                         }
-                        let laterPlacement = plan.placements[laterIndex]
-                        end = try time(to.anchor, "\(what).to", in: timelines[video.clips[laterIndex].take], of: laterPlacement) ?? shown(until: laterIndex)
+                        until = laterIndex
+                    }
+                    if let at = try time(to.anchor, "\(what).to", in: timelines[video.clips[until].take], of: plan.placements[until]) {
+                        (end, endsWithClip) = (at, nil)
                     } else {
-                        end = try time(to.anchor, "\(what).to") ?? shown(until: index)
+                        (end, endsWithClip) = shown(until: until)
                     }
                 }
                 guard end > start else { throw RetakeError(.failed, "\(name).\(what) ends before it starts.") }
-                overlays.captions.append(Caption(text: caption.text, color: caption.color, y: caption.y, symbol: caption.symbol, start: start, end: end))
+                overlays.captions.append(Caption(
+                    text: caption.text, color: caption.color, y: caption.y, symbol: caption.symbol, start: start, end: end,
+                    fadeOut: Overlays.hold(endsWithClip, plan), clip: index, endsWithClip: endsWithClip,
+                ))
             }
 
             if clip.touches {
@@ -176,7 +214,7 @@ public struct Overlays: Equatable, Sendable {
                         from: CGPoint(x: touch.x, y: touch.y).applying(toCanvas),
                         to: step.touchEnd.map { CGPoint(x: $0.x, y: $0.y).applying(toCanvas) },
                         start: at, duration: (step.touchDuration ?? (step.end - step.start)) / placement.speed,
-                        color: stepColors[step.number] ?? clip.touchColor ?? video.touchColor,
+                        color: stepColors[step.number] ?? clip.touchColor ?? video.touchColor, clip: index,
                     ))
                 }
             }
@@ -185,7 +223,11 @@ public struct Overlays: Equatable, Sendable {
                 let start = try time(spotlight.from, "spotlight.from") ?? placement.start
                 let end = try time(spotlight.to, "spotlight.to") ?? placement.end
                 let rect = try region(spotlight.region, at: start, padding: spotlight.padding, "spotlight")
-                overlays.spotlights.append(Spotlight(rect: rect, color: spotlight.color, start: start, end: end))
+                let endsWithClip = spotlight.to == nil ? index : nil
+                overlays.spotlights.append(Spotlight(
+                    rect: rect, color: spotlight.color, start: start, end: end,
+                    fadeOut: Overlays.hold(endsWithClip, plan), clip: index, endsWithClip: endsWithClip,
+                ))
             }
             for (blurIndex, blur) in clip.blurs.enumerated() {
                 let what = "blurs[\(blurIndex)]"
@@ -220,27 +262,40 @@ public struct Overlays: Equatable, Sendable {
                 overlays.stills.append(Still(
                     take: still.take, at: at, crop: framings[index][0].framing.cropRect, index: stillIndex, count: clip.stills.count,
                     start: start, end: end, popsOut: stillsOut != nil,
+                    fadeOut: stillsOut == nil ? Overlays.hold(index, plan) : nil, clip: index, endsWithClip: stillsOut == nil ? index : nil,
                 ))
             }
             if let card = clip.card {
-                // Over the whole clip, it fades with the cross-fades either side, so it comes in as
-                // the clip's picture would; over a stretch of its own, it fades quickly.
-                let fadeOut = plan.placements.indices.contains(index + 1) ? plan.placements[index + 1].crossfade : 0
+                // Over the whole clip, it's drawn with the clip's picture, so it comes and goes with
+                // it over the cross-fades either side; over a stretch of its own, it fades quickly.
                 let start = try time(card.from, "card.from") ?? placement.start
                 let end = try time(card.to, "card.to") ?? placement.end
                 guard end > start else { throw RetakeError(.failed, "\(name).card ends before it starts.") }
                 overlays.cards.append(Card(
                     color: card.color, start: start, end: end,
-                    fadeIn: card.from == nil ? placement.crossfade : min(Overlays.cardFade, (end - start) / 2),
-                    fadeOut: card.to == nil ? fadeOut : min(Overlays.cardFade, (end - start) / 2),
+                    fadeIn: card.from == nil ? 0 : min(Overlays.cardFade, (end - start) / 2),
+                    fadeOut: card.to == nil ? 0 : min(Overlays.cardFade, (end - start) / 2),
+                    clip: index, endsWithClip: card.to == nil ? index : nil,
                 ))
             }
             if let color = clip.stillsBackground, !clip.stills.isEmpty {
                 // Faded in by the time the first still pops in.
-                overlays.stillsBackgrounds.append(StillsBackground(color: color, start: max(stillsIn - OverlayLayers.stillsBackgroundFade, placement.start), end: placement.end))
+                let start = max(stillsIn - OverlayLayers.stillsBackgroundFade, placement.start)
+                overlays.stillsBackgrounds.append(StillsBackground(color: color, start: start, end: placement.end, clip: index, endsWithClip: index))
             }
         }
         return overlays
+    }
+
+    /// Seconds the clip after the `index`th cross-fades in over it; 0 for the last.
+    static func crossfade(after index: Int, in plan: CutPlan) -> Double {
+        plan.placements.indices.contains(index + 1) ? plan.placements[index + 1].crossfade : 0
+    }
+
+    /// The fade out of what lasts to the end of clip `endsWithClip`: none, held to the end, when the
+    /// cross-fade after the clip fades it out with the clip; nil, its own quick fade, otherwise.
+    static func hold(_ endsWithClip: Int?, _ plan: CutPlan) -> Double? {
+        endsWithClip.map { crossfade(after: $0, in: plan) > 0 } == true ? 0 : nil
     }
 
     /// Seconds a card over a stretch of its own takes to fade in, and out.
