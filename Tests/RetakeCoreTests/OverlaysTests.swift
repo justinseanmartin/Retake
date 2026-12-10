@@ -303,6 +303,27 @@ struct OverlaysTests {
         }
     }
 
+    @Test func eachLineOfACaptionIsCenteredOnItsOwn() throws {
+        let caption = OverlayLayers.caption(.init(text: "A much wider first line\nshort", color: .black, y: 0.5, symbol: nil, start: 0, end: 1), canvas: spec.size)
+        let image = try #require(caption.sublayers?.first?.contents.map { $0 as! CGImage })
+        var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        let context = try #require(CGContext(
+            data: &pixels, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue,
+        ))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        // Where each half's ink runs across, the halves being the two lines.
+        func inked(rows: Range<Int>) -> ClosedRange<Int> {
+            let columns = rows.flatMap { row in (0..<image.width).filter { pixels[(row * image.width + $0) * 4 + 3] > 64 } }
+            return columns.min()!...columns.max()!
+        }
+        let middle = Double(image.width) / 2
+        for half in [0..<image.height / 2, image.height / 2..<image.height] {
+            let ink = inked(rows: half)
+            #expect(abs(Double(ink.lowerBound + ink.upperBound) / 2 - middle) < Double(image.width) * 0.03, "\(ink) of \(image.width)")
+        }
+    }
+
     /// A one-pixel image, standing in for a still's frame.
     static let pixel: CGImage = {
         let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!

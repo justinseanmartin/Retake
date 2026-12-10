@@ -5,6 +5,13 @@ came before. From 0.1.0 until 1.0, a breaking change comes with a new minor vers
 0.2, and a patch version adds to what's there without breaking it. Either way, a breaking change is
 spelled out first in its release's entry, with how to move a project. Pin a version with `mise use github:justinseanmartin/Retake@<version>`.
 
+## 0.0.6 (unreleased)
+
+**Cuts**
+
+- **Each line of a caption is centered**, where `\n` breaks its text, rather than set flush left
+  under the widest.
+
 ## 0.0.5 (2026-12-09)
 
 **Cuts**

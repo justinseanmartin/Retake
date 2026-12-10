@@ -304,7 +304,10 @@ public struct OverlayLayers: @unchecked Sendable {
         func laidOut(_ size: Double) -> (font: NSFont, text: NSAttributedString, symbol: (image: CGImage, size: CGSize)?, width: Double) {
             let font = NSFont.systemFont(ofSize: size, weight: .heavy).rounded
             let ink = NSColor(cgColor: cgColor(caption.textColor)) ?? .white
-            let text = NSAttributedString(string: caption.text, attributes: [.font: font, .foregroundColor: ink])
+            // Each line centered, under the widest.
+            let lines = NSMutableParagraphStyle()
+            lines.alignment = .center
+            let text = NSAttributedString(string: caption.text, attributes: [.font: font, .foregroundColor: ink, .paragraphStyle: lines])
             let symbol = caption.symbol.flatMap { symbolImage($0.name, font: font, color: ink) }
             return (font, text, symbol, (symbol.map { ceil($0.size.width) + 20 } ?? 0) + ceil(text.size().width) + padding.width * 2)
         }
@@ -379,8 +382,9 @@ public struct OverlayLayers: @unchecked Sendable {
         return (image, size)
     }
 
+    /// `text` drawn across `size`, so its lines are aligned within it as its paragraph style says.
     static func image(of text: NSAttributedString, size: CGSize) -> CGImage? {
-        draw(size: size) { text.draw(at: .zero) }
+        draw(size: size) { text.draw(with: CGRect(origin: .zero, size: size), options: [.usesLineFragmentOrigin]) }
     }
 
     /// Draws at twice the size, for a sharp image when scaled.
