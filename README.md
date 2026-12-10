@@ -730,6 +730,10 @@ bottom, measured on the video itself, so after any band `previewAspect` crops aw
 rather than pixels, one value suits every size of a device type's video; a per-device value is for
 layouts that differ, where each needs the caption clear of something else.
 
+A caption's text is on a pill of its `color`. The text, and its symbol, are `textColor`: white unless
+it says, or black on a pill too light for white to read on, short of the 3:1 contrast WCAG asks of
+large text.
+
 A caption can show an SF Symbol before its text, and animate it. `rotate` is the one animation so
 far, turning the symbol by `degrees` (clockwise when positive) over `duration` seconds, from when
 the caption appears:

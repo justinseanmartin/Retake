@@ -75,7 +75,8 @@ Text over the video, from its from to its to.
 | --- | --- | --- | --- |
 | `text` | string, not empty | required |  |
 | `y` | number from 0 to 1 | required | Its center, as a share of the video's height: 0 at the top, 1 at the bottom. |
-| `color` | [color](#color) | required |  |
+| `color` | [color](#color) | required | The color of the pill it's on. |
+| `textColor` | [color](#color) |  | The color of its text and its symbol; white, or black on a pill too light for white to read on, when not given. |
 | `from` | [anchor](#anchor) |  | When it starts; once its clip has faded in when not given. |
 | `to` | [anchor](#anchor), or [caption-end](#caption-end) |  | When it ends: an anchor in its clip's take, or, naming a later clip, in that clip's take; with its clip when not given, fading out as the next clip fades in over it. |
 | `symbol` | [symbol](#symbol) |  |  |

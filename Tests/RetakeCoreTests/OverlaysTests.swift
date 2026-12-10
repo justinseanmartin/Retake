@@ -1,4 +1,5 @@
 import CoreGraphics
+import QuartzCore
 import Foundation
 @testable import RetakeCore
 import Testing
@@ -257,6 +258,49 @@ struct OverlaysTests {
         )
         #expect(long.bounds.width <= spec.size.width - OverlayLayers.captionMargin * 2 + 1 && long.bounds.width > spec.size.width * 0.8)
         #expect(long.bounds.height < short.bounds.height, "its text smaller")
+    }
+
+    @Test func captionTextIsWhiteUnlessItsPillIsTooLightForWhiteToRead() {
+        #expect(abs(Color.white.contrast(with: .black) - 21) < 1e-9)
+        // A mid blue, and an orange, that white reads on at about 4:1 and 3:1, and a yellow it
+        // doesn't, at 1.4:1.
+        #expect(Color.text(on: Color(hex: "#1D7FD9")!) == .white && Color.text(on: Color(hex: "#F76707")!) == .white)
+        #expect(Color.text(on: Color(hex: "#FFD633")!) == .black && Color.text(on: .white) == .black)
+    }
+
+    @Test func aCaptionsTextIsTheColorItSaysOrOneThatReadsOnItsPill() throws {
+        let placed = try overlays(#"""
+            {"take": "walk", "from": {"step": "a"}, "to": {"step": "b"}, "captions": [
+              {"text": "Said", "y": 0.1, "color": "#FFD633", "textColor": "#1B2A4E"},
+              {"text": "Light", "y": 0.5, "color": "#FFD633"},
+              {"text": "Dark", "y": 0.9, "color": "#1B2A4E"}
+            ]}
+            """#)
+        #expect(placed.captions.map(\.textColor) == [Color(hex: "#1B2A4E")!, .black, .white])
+    }
+
+    /// The color of the most opaque pixel `layer`'s image has, its alpha undone.
+    func ink(of layer: CALayer) throws -> Color {
+        let image = try #require(layer.contents.map { $0 as! CGImage })
+        var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        let context = try #require(CGContext(
+            data: &pixels, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue,
+        ))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let at = stride(from: 0, to: pixels.count, by: 4).max { pixels[$0 + 3] < pixels[$1 + 3] }!
+        let alpha = Double(pixels[at + 3])
+        return Color(red: Double(pixels[at]) / alpha, green: Double(pixels[at + 1]) / alpha, blue: Double(pixels[at + 2]) / alpha)
+    }
+
+    @Test func aCaptionsTextAndSymbolAreDrawnInItsTextColor() throws {
+        let caption = OverlayLayers.caption(
+            .init(text: "Hi", color: .white, textColor: Color(hex: "#FF0000")!, y: 0.5, symbol: Edit.Symbol(name: "star.fill"), start: 0, end: 1), canvas: spec.size,
+        )
+        for layer in try #require(caption.sublayers) {
+            let ink = try ink(of: layer)
+            #expect(ink.red > 0.9 && ink.green < 0.1 && ink.blue < 0.1, "\(ink)")
+        }
     }
 
     /// A one-pixel image, standing in for a still's frame.

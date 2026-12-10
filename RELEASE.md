@@ -5,6 +5,15 @@ came before. From 0.1.0 until 1.0, a breaking change comes with a new minor vers
 0.2, and a patch version adds to what's there without breaking it. Either way, a breaking change is
 spelled out first in its release's entry, with how to move a project. Pin a version with `mise use github:justinseanmartin/Retake@<version>`.
 
+## 0.0.5 (unreleased)
+
+**Cuts**
+
+- **A caption's text has a color of its own**, `textColor`, for its text and its symbol. Without
+  one it's white, as before, unless its pill is too light for white to read on, short of the 3:1
+  contrast WCAG asks of large text: then it's black. Captions on yellow, say, which were white,
+  are black.
+
 ## 0.0.4 (2026-12-09)
 
 **Cuts**

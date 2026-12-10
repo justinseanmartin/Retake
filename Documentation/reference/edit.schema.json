@@ -331,7 +331,12 @@
           "maximum": 1
         },
         "color": {
-          "$ref": "#/$defs/color"
+          "$ref": "#/$defs/color",
+          "description": "The color of the pill it's on."
+        },
+        "textColor": {
+          "$ref": "#/$defs/color",
+          "description": "The color of its text and its symbol; white, or black on a pill too light for white to read on, when not given."
         },
         "from": {
           "$ref": "#/$defs/anchor",
@@ -1237,7 +1242,12 @@
           "maximum": 1
         },
         "color": {
-          "$ref": "#/$defs/color-override"
+          "$ref": "#/$defs/color-override",
+          "description": "The color of the pill it's on."
+        },
+        "textColor": {
+          "$ref": "#/$defs/color-override",
+          "description": "The color of its text and its symbol; white, or black on a pill too light for white to read on, when not given."
         },
         "from": {
           "$ref": "#/$defs/anchor-override",

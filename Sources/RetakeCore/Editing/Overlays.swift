@@ -9,6 +9,8 @@ public struct Overlays: Equatable, Sendable {
     public struct Caption: Equatable, Sendable {
         public var text: String
         public var color: Color
+        /// Its text's color, and its symbol's.
+        public var textColor: Color = .white
         /// Its center, as a share of the video's height from the top.
         public var y: Double
         public var symbol: Edit.Symbol?
@@ -185,7 +187,7 @@ public struct Overlays: Equatable, Sendable {
                 }
                 guard end > start else { throw RetakeError(.failed, "\(name).\(what) ends before it starts.") }
                 overlays.captions.append(Caption(
-                    text: caption.text, color: caption.color, y: caption.y, symbol: caption.symbol, start: start, end: end,
+                    text: caption.text, color: caption.color, textColor: caption.textColor ?? .text(on: caption.color), y: caption.y, symbol: caption.symbol, start: start, end: end,
                     fadeOut: Overlays.hold(endsWithClip, plan), clip: index, endsWithClip: endsWithClip,
                 ))
             }

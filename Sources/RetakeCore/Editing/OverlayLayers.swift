@@ -303,8 +303,9 @@ public struct OverlayLayers: @unchecked Sendable {
         let padding = CGSize(width: 40, height: 22)
         func laidOut(_ size: Double) -> (font: NSFont, text: NSAttributedString, symbol: (image: CGImage, size: CGSize)?, width: Double) {
             let font = NSFont.systemFont(ofSize: size, weight: .heavy).rounded
-            let text = NSAttributedString(string: caption.text, attributes: [.font: font, .foregroundColor: NSColor.white])
-            let symbol = caption.symbol.flatMap { symbolImage($0.name, font: font) }
+            let ink = NSColor(cgColor: cgColor(caption.textColor)) ?? .white
+            let text = NSAttributedString(string: caption.text, attributes: [.font: font, .foregroundColor: ink])
+            let symbol = caption.symbol.flatMap { symbolImage($0.name, font: font, color: ink) }
             return (font, text, symbol, (symbol.map { ceil($0.size.width) + 20 } ?? 0) + ceil(text.size().width) + padding.width * 2)
         }
         var size = captionSize
@@ -368,10 +369,10 @@ public struct OverlayLayers: @unchecked Sendable {
         return [0, rise, max(rise, length - (caption.fadeOut ?? rise)), length]
     }
 
-    /// An SF Symbol in white, sized to sit beside text in `font`.
-    static func symbolImage(_ name: String, font: NSFont) -> (image: CGImage, size: CGSize)? {
+    /// An SF Symbol in `color`, sized to sit beside text in `font`.
+    static func symbolImage(_ name: String, font: NSFont, color: NSColor) -> (image: CGImage, size: CGSize)? {
         let configuration = NSImage.SymbolConfiguration(pointSize: font.pointSize, weight: .heavy)
-            .applying(NSImage.SymbolConfiguration(paletteColors: [.white]))
+            .applying(NSImage.SymbolConfiguration(paletteColors: [color]))
         guard let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(configuration) else { return nil }
         let size = symbol.size
         guard let image = draw(size: size, { symbol.draw(in: CGRect(origin: .zero, size: size)) }) else { return nil }

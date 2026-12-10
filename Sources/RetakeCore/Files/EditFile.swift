@@ -168,6 +168,8 @@ public struct Edit: Equatable, Sendable {
         /// The caption's center, as a share of the video's height from the top.
         public var y: Double
         public var color: Color
+        /// The text's color, and its symbol's; `Color.text(on:)` the caption's `color` when nil.
+        public var textColor: Color? = nil
         /// The clip's `from` when nil.
         public var from: Anchor?
         /// The clip's `to` when nil.
@@ -296,6 +298,26 @@ public struct Color: Equatable, Sendable, CustomStringConvertible {
     public var description: String {
         let channels = [red, green, blue] + (alpha < 1 ? [alpha] : [])
         return "#" + channels.map { String(format: "%02X", Int(($0 * 255).rounded())) }.joined()
+    }
+
+    /// Its relative luminance, as WCAG defines it, from 0 for black to 1 for white.
+    public var luminance: Double {
+        func linear(_ channel: Double) -> Double {
+            channel <= 0.04045 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+    }
+
+    /// The contrast ratio between it and `other`, as WCAG defines it, from 1 to 21.
+    public func contrast(with other: Color) -> Double {
+        let (lighter, darker) = (max(luminance, other.luminance), min(luminance, other.luminance))
+        return (lighter + 0.05) / (darker + 0.05)
+    }
+
+    /// Text on `background` that reads: white, unless it falls short of WCAG's 3:1 for large text,
+    /// as a caption is, on so light a color; black then.
+    public static func text(on background: Color) -> Color {
+        white.contrast(with: background) >= 3 ? white : black
     }
 }
 

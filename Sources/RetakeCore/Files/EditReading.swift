@@ -214,6 +214,7 @@ extension EditFile {
         let text = object.required("text", reader.nonEmptyString)
         let y = object.required("y") { reader.number($0, at: $1, .within(0...1)) }
         let color = object.required("color") { readColor($0, $1, reader) }
+        let textColor = object.optional("textColor") { readColor($0, $1, reader) }
         let from = object.optional("from") { readAnchor($0, $1, reader) }
         let to = object.optional("to") { value, path -> Edit.CaptionEnd? in
             if case .object(let anchor) = value, anchor["clip"] != nil {
@@ -251,7 +252,7 @@ extension EditFile {
             return name.map { Edit.Symbol(name: $0, rotation: rotation) }
         }
         guard reader.problems.count == problemsBefore, let text, let y, let color else { return nil }
-        return Edit.Caption(text: text, y: y, color: color, from: from, to: to, symbol: symbol)
+        return Edit.Caption(text: text, y: y, color: color, textColor: textColor, from: from, to: to, symbol: symbol)
     }
 
     static func readEffect(_ value: JSONValue, _ path: JSONPath, _ reader: JSONReader) -> Edit.Effect? {

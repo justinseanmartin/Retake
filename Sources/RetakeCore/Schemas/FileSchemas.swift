@@ -281,7 +281,8 @@ extension EditFile {
         let caption = Schema.object("Text over the video, from its from to its to.", [
             .init("text", .string(nil, nonEmpty: true)),
             .init("y", .number("Its center, as a share of the video's height: 0 at the top, 1 at the bottom.", atLeast: 0, atMost: 1)),
-            .init("color", .ref("color")),
+            .init("color", .ref("color", "The color of the pill it's on.")),
+            .init("textColor", .ref("color", "The color of its text and its symbol; white, or black on a pill too light for white to read on, when not given.")),
             .init("from", .ref("anchor", "When it starts; once its clip has faded in when not given.")),
             .init("to", .oneOf("When it ends: an anchor in its clip's take, or, naming a later clip, in that clip's take; with its clip when not given, fading out as the next clip fades in over it.", [
                 .ref("anchor"), .ref("caption-end"),
